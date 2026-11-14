@@ -44,7 +44,7 @@ def snapshot(cars: str, *, other: str = "stopped") -> dict[str, Any]:
                 {"featureId": "doorcam", "fields": {"state": other}},
                 {"featureId": "elevator", "fields": {"state": "watching", "cars": cars}},
             ],
-            "policy": {"mode": "locked", "armed": False, "remainingS": 0.0, "reason": ""},
+            "policy": {"mode": "locked", "armed": False, "reason": ""},
         }
     }
 
