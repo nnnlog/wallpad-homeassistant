@@ -1,5 +1,3 @@
-"""Setting up, tearing down, and what a lost connection looks like."""
-
 from aiohttp.test_utils import unused_port
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT, STATE_UNAVAILABLE
@@ -10,7 +8,12 @@ from custom_components.wallpad_server.const import DOMAIN
 
 from .conftest import HOST, FakeWallpad, snapshot, wait_until
 
-_ENTITIES = ("sensor.elevator_car_1", "button.elevator_call_up", "button.elevator_call_down")
+_ENTITIES = (
+    "sensor.elevator_car_1",
+    "button.elevator_call_up",
+    "button.elevator_call_down",
+    "button.lobby_door_open",
+)
 
 
 def _state(hass: HomeAssistant, entity_id: str) -> str:
@@ -38,6 +41,12 @@ async def test_a_server_that_is_down_is_retried(hass: HomeAssistant, socket_enab
     assert down.state is ConfigEntryState.SETUP_RETRY
 
 
+async def test_a_server_without_the_lobby_door_gets_no_button_for_it(
+    hass: HomeAssistant, loaded: MockConfigEntry
+) -> None:
+    assert hass.states.get("button.lobby_door_open") is None
+
+
 async def test_buttons_wait_for_the_first_snapshot(
     hass: HomeAssistant, entry: MockConfigEntry, server: FakeWallpad
 ) -> None:
@@ -53,7 +62,7 @@ async def test_buttons_wait_for_the_first_snapshot(
 
 
 async def test_a_lost_connection_makes_everything_unavailable_until_it_returns(
-    hass: HomeAssistant, loaded: MockConfigEntry, server: FakeWallpad
+    hass: HomeAssistant, lobby_door: None, loaded: MockConfigEntry, server: FakeWallpad
 ) -> None:
     for entity_id in _ENTITIES:
         assert _state(hass, entity_id) != STATE_UNAVAILABLE
@@ -63,7 +72,6 @@ async def test_a_lost_connection_makes_everything_unavailable_until_it_returns(
     for entity_id in _ENTITIES:
         assert _state(hass, entity_id) == STATE_UNAVAILABLE
 
-    # A floor nobody has seen, so what shows afterwards came from the new connection.
     server.first_message = snapshot("7F, -, B1")
     server.refuse_sockets = False
     await wait_until(lambda: _state(hass, "sensor.elevator_car_1") == "7F")

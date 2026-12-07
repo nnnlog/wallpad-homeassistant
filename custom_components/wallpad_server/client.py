@@ -1,5 +1,3 @@
-"""Client for the wallpad server's API: one REST read and the control WebSocket."""
-
 import asyncio
 import json
 import logging
@@ -19,26 +17,23 @@ _NO_FLOOR = "-"
 
 
 class WallpadError(Exception):
-    """A request to the wallpad server failed. The message is written for the user."""
+    pass
 
 
 class CannotConnectError(WallpadError):
-    """The server could not be reached."""
+    pass
 
 
 class NoElevatorError(WallpadError):
-    """The server answered but offers no elevator calls."""
+    pass
 
 
 @dataclass(frozen=True)
 class ElevatorState:
-    """The floor of each car in car order. ``None`` is a car with no known floor."""
-
     cars: tuple[str | None, ...]
 
 
 def _parse_cars(row: str) -> tuple[str | None, ...]:
-    """Read the ``cars`` status row, for example ``6F, -, B2``."""
     if not row or row == _NO_POSITIONS:
         return ()
     return tuple(None if car == _NO_FLOOR else car for car in row.split(", "))
@@ -46,14 +41,22 @@ def _parse_cars(row: str) -> tuple[str | None, ...]:
 
 def _elevator_state(snapshot: dict[str, Any]) -> ElevatorState:
     for status in snapshot.get("statuses", []):
-        if status.get("featureId") == const.FEATURE_ID:
+        if status.get("featureId") == const.ELEVATOR_FEATURE_ID:
             return ElevatorState(_parse_cars(status.get("fields", {}).get("cars", "")))
     return ElevatorState(())
 
 
-class WallpadClient:
-    """One server. ``run`` holds the socket that ``call`` sends on."""
+def require_elevator(features: dict[str, frozenset[str]]) -> None:
+    calls = {const.CONTROL_CALL_UP, const.CONTROL_CALL_DOWN}
+    if not calls <= features.get(const.ELEVATOR_FEATURE_ID, frozenset()):
+        raise NoElevatorError("the wallpad server does not offer elevator calls")
 
+
+def offers_lobby_door(features: dict[str, frozenset[str]]) -> bool:
+    return const.CONTROL_OPEN in features.get(const.LOBBY_DOOR_FEATURE_ID, frozenset())
+
+
+class WallpadClient:
     def __init__(self, session: aiohttp.ClientSession, host: str, port: int) -> None:
         self._session = session
         self._host = host
@@ -66,8 +69,7 @@ class WallpadClient:
     def _url(self, scheme: str, path: str) -> URL:
         return URL.build(scheme=scheme, host=self._host, port=self._port, path=path)
 
-    async def check_elevator(self) -> None:
-        """Raise unless the server is reachable and offers both elevator calls."""
+    async def features(self) -> dict[str, frozenset[str]]:
         try:
             async with (
                 asyncio.timeout(const.REQUEST_TIMEOUT_S),
@@ -78,20 +80,18 @@ class WallpadClient:
         except (aiohttp.ClientError, OSError, ValueError) as err:
             raise CannotConnectError(f"could not reach the wallpad server: {err}") from err
         features = body.get("features", []) if isinstance(body, dict) else []
-        for feature in features:
-            if feature.get("id") == const.FEATURE_ID:
-                controls = feature.get("capability", {}).get("controls", [])
-                offered = {control.get("id") for control in controls}
-                if {const.CONTROL_CALL_UP, const.CONTROL_CALL_DOWN} <= offered:
-                    return
-        raise NoElevatorError("the wallpad server does not offer elevator calls")
+        return {
+            feature.get("id"): frozenset(
+                control.get("id") for control in feature.get("capability", {}).get("controls", [])
+            )
+            for feature in features
+        }
 
     async def run(
         self,
         on_state: Callable[[ElevatorState], None],
         on_disconnect: Callable[[], None],
     ) -> None:
-        """Stay connected until cancelled, reporting each change and each lost connection."""
         delay = const.RECONNECT_MIN_S
         while True:
             try:
@@ -133,7 +133,6 @@ class WallpadClient:
             _LOGGER.warning("Ignoring a message from the wallpad server that is not JSON")
             return
         if "snapshot" in message:
-            # A snapshot goes out when any feature changes, so most leave the elevator as it was.
             state = _elevator_state(message["snapshot"])
             if state != self._last_state:
                 self._last_state = state
@@ -143,12 +142,7 @@ class WallpadClient:
         if future is not None and not future.done():
             future.set_result(message)
 
-    async def call(self, control_id: str) -> None:
-        """Send one elevator call and wait for its answer.
-
-        Never resent. A call whose connection drops raises here, and the user decides whether to
-        press again.
-        """
+    async def invoke(self, feature_id: str, control_id: str) -> None:
         socket = self._socket
         if socket is None:
             raise WallpadError("not connected to the wallpad server")
@@ -162,7 +156,7 @@ class WallpadClient:
                     {
                         "id": command_id,
                         "invoke": {
-                            "featureId": const.FEATURE_ID,
+                            "featureId": feature_id,
                             "controlId": control_id,
                             "params": {},
                         },

@@ -1,17 +1,23 @@
-"""What every entity of this integration shares."""
-
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .coordinator import ElevatorCoordinator
+from .coordinator import WallpadCoordinator
 
 
-class WallpadEntity(CoordinatorEntity[ElevatorCoordinator]):
+def elevator_device(coordinator: WallpadCoordinator) -> DeviceInfo:
+    return DeviceInfo(identifiers={(DOMAIN, coordinator.config_entry.entry_id)}, name="Elevator")
+
+
+def lobby_door_device(coordinator: WallpadCoordinator) -> DeviceInfo:
+    entry_id = coordinator.config_entry.entry_id
+    return DeviceInfo(identifiers={(DOMAIN, f"{entry_id}_lobby_door")}, name="Lobby door")
+
+
+class WallpadEntity(CoordinatorEntity[WallpadCoordinator]):
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: ElevatorCoordinator, key: str) -> None:
+    def __init__(self, coordinator: WallpadCoordinator, key: str, device: DeviceInfo) -> None:
         super().__init__(coordinator)
-        entry_id = coordinator.config_entry.entry_id
-        self._attr_unique_id = f"{entry_id}_{key}"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)}, name="Elevator")
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{key}"
+        self._attr_device_info = device

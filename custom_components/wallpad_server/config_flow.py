@@ -1,5 +1,3 @@
-"""Asks for the server's address when the integration is added."""
-
 from typing import Any
 
 import voluptuous as vol
@@ -8,7 +6,7 @@ from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .client import CannotConnectError, NoElevatorError, WallpadClient
+from .client import CannotConnectError, NoElevatorError, WallpadClient, require_elevator
 from .const import DOMAIN
 
 _SCHEMA = vol.Schema({vol.Required(CONF_HOST): str, vol.Required(CONF_PORT): cv.port})
@@ -26,7 +24,7 @@ class WallpadServerConfigFlow(ConfigFlow, domain=DOMAIN):
             self._abort_if_unique_id_configured()
             client = WallpadClient(async_get_clientsession(self.hass), host, port)
             try:
-                await client.check_elevator()
+                require_elevator(await client.features())
             except CannotConnectError:
                 errors["base"] = "cannot_connect"
             except NoElevatorError:

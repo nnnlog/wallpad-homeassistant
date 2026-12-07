@@ -1,11 +1,9 @@
-"""One sensor per elevator car: the floor it is on."""
-
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .coordinator import ElevatorCoordinator, WallpadConfigEntry
-from .entity import WallpadEntity
+from .coordinator import WallpadConfigEntry, WallpadCoordinator
+from .entity import WallpadEntity, elevator_device
 
 
 async def async_setup_entry(
@@ -18,7 +16,6 @@ async def async_setup_entry(
 
     @callback
     def add_new_cars() -> None:
-        """The server says how many cars there are, so they are added as they appear."""
         nonlocal added
         count = len(coordinator.data.cars) if coordinator.data is not None else 0
         if count > added:
@@ -32,8 +29,8 @@ class CarSensor(WallpadEntity, SensorEntity):
     _attr_icon = "mdi:elevator"
     _attr_translation_key = "car"
 
-    def __init__(self, coordinator: ElevatorCoordinator, number: int) -> None:
-        super().__init__(coordinator, f"car_{number}")
+    def __init__(self, coordinator: WallpadCoordinator, number: int) -> None:
+        super().__init__(coordinator, f"car_{number}", elevator_device(coordinator))
         self._index = number - 1
         self._attr_translation_placeholders = {"number": str(number)}
 

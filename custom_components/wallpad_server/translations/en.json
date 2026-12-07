@@ -24,6 +24,9 @@
       },
       "call_up": {
         "name": "Call up"
+      },
+      "lobby_door_open": {
+        "name": "Open"
       }
     },
     "sensor": {

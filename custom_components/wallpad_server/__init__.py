@@ -1,13 +1,11 @@
-"""Elevator position and calls from a wallpad server."""
-
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .client import WallpadClient, WallpadError
+from .client import WallpadClient, WallpadError, offers_lobby_door, require_elevator
 from .const import DOMAIN
-from .coordinator import ElevatorCoordinator, WallpadConfigEntry
+from .coordinator import WallpadConfigEntry, WallpadCoordinator
 
 PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
 
@@ -17,10 +15,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: WallpadConfigEntry) -> b
         async_get_clientsession(hass), entry.data[CONF_HOST], entry.data[CONF_PORT]
     )
     try:
-        await client.check_elevator()
+        features = await client.features()
+        require_elevator(features)
     except WallpadError as err:
         raise ConfigEntryNotReady(str(err)) from err
-    coordinator = ElevatorCoordinator(hass, entry, client)
+    coordinator = WallpadCoordinator(hass, entry, client, lobby_door=offers_lobby_door(features))
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_create_background_task(

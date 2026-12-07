@@ -1,5 +1,3 @@
-"""A fake wallpad server on a real socket, speaking the JSON the real one speaks."""
-
 import asyncio
 import json
 from collections.abc import AsyncIterator, Callable
@@ -37,6 +35,24 @@ def elevator_feature() -> dict[str, Any]:
     }
 
 
+def lobby_door_feature() -> dict[str, Any]:
+    return {
+        "id": "lobby_door",
+        "label": "Lobby door",
+        "capability": {
+            "controls": [
+                {"id": "open", "label": "Open lobby door", "deviceControl": True, "params": []},
+            ],
+            "monitors": [{"id": "state", "label": "Open request"}],
+            "handlers": [],
+            "hasVideo": False,
+            "hasAudio": False,
+            "hasPlayback": False,
+        },
+        "system": False,
+    }
+
+
 def snapshot(cars: str, *, other: str = "stopped") -> dict[str, Any]:
     return {
         "snapshot": {
@@ -54,7 +70,6 @@ class FakeWallpad:
         self.features: list[dict[str, Any]] = [elevator_feature()]
         self.first_message: dict[str, Any] = snapshot("3F, -, B1")
         self.commands: list[dict[str, Any]] = []
-        # What a command is answered with: a body, or None for no answer at all.
         self.answer: dict[str, Any] | None = {
             "result": {"ok": True, "message": "call queued", "preview": "", "sent": False}
         }
@@ -93,7 +108,6 @@ class FakeWallpad:
 
 
 async def wait_until(condition: Callable[[], bool]) -> None:
-    """Real sockets are in play, so this waits on the event loop rather than on hass."""
     async with asyncio.timeout(5):
         while not condition():
             await asyncio.sleep(0.01)
@@ -101,7 +115,7 @@ async def wait_until(condition: Callable[[], bool]) -> None:
 
 @pytest.fixture(autouse=True)
 def _custom_integrations(enable_custom_integrations: None) -> None:
-    """Let Home Assistant load the integration from custom_components."""
+    pass
 
 
 @pytest.fixture(autouse=True)
@@ -125,6 +139,11 @@ async def server(socket_enabled: None) -> AsyncIterator[FakeWallpad]:
 
 
 @pytest.fixture
+def lobby_door(server: FakeWallpad) -> None:
+    server.features.append(lobby_door_feature())
+
+
+@pytest.fixture
 def entry(hass: HomeAssistant, server: FakeWallpad) -> MockConfigEntry:
     config_entry = MockConfigEntry(
         domain=DOMAIN,
@@ -139,7 +158,6 @@ def entry(hass: HomeAssistant, server: FakeWallpad) -> MockConfigEntry:
 async def loaded(
     hass: HomeAssistant, entry: MockConfigEntry, server: FakeWallpad
 ) -> AsyncIterator[MockConfigEntry]:
-    """The integration set up, with the fake's first message already applied."""
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     await wait_until(lambda: server.connections == 1 and entry.runtime_data.last_update_success)

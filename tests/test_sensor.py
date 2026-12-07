@@ -1,5 +1,3 @@
-"""What the floor sensors show."""
-
 from homeassistant.const import STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -48,7 +46,6 @@ async def test_a_change_to_another_feature_writes_nothing(
     updates: list[None] = []
     remove = loaded.runtime_data.async_add_listener(lambda: updates.append(None))
     await server.push(snapshot("3F, -, B1", other="streaming"))
-    # The socket keeps order, so once this one has landed the one before it has been handled.
     await server.push(snapshot("4F, -, B1"))
     await wait_until(lambda: _floor(hass, 1) == "4F")
     remove()

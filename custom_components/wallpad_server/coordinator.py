@@ -1,5 +1,3 @@
-"""Holds the latest elevator state and tells the entities when it changes."""
-
 import logging
 
 from homeassistant.config_entries import ConfigEntry
@@ -11,20 +9,23 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-type WallpadConfigEntry = ConfigEntry[ElevatorCoordinator]
+type WallpadConfigEntry = ConfigEntry[WallpadCoordinator]
 
 
-class ElevatorCoordinator(DataUpdateCoordinator[ElevatorState]):
-    """Fed by the client's socket, so it has no update interval."""
-
+class WallpadCoordinator(DataUpdateCoordinator[ElevatorState]):
     config_entry: WallpadConfigEntry
 
     def __init__(
-        self, hass: HomeAssistant, entry: WallpadConfigEntry, client: WallpadClient
+        self,
+        hass: HomeAssistant,
+        entry: WallpadConfigEntry,
+        client: WallpadClient,
+        *,
+        lobby_door: bool,
     ) -> None:
         super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN)
         self.client = client
-        # Entities stay unavailable until the first snapshot arrives.
+        self.lobby_door = lobby_door
         self.last_update_success = False
 
     @callback

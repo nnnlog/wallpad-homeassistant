@@ -1,5 +1,3 @@
-"""Adding the integration: the address is asked for, and checked before it is kept."""
-
 from unittest.mock import patch
 
 import pytest
